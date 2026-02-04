@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Petualang Pixel - The Loop Escape</title>
+    <style>
+        :root {
+            --pixel-size: 4px;
+            --room-width: 900px;
+            --room-height: 450px;
+            --accent-green: #4ade80;
+            --accent-red: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            image-rendering: pixelated;
+            -webkit-touch-callout: none;
+        }
+
+        body {
+            margin: 0;
+            background-color: #050505;
+            color: #f8fafc;
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* UI Kontrol */
+        #ui-layer {
+            position: absolute;
+            top: 20px;
+            width: 95%;
+            max-width: var(--room-width);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+        }
+
+        #progress-container {
+            width: 300px;
+            height: 25px;
+            background: #1e293b;
+            border: 4px solid #334155;
+            position: relative;
+        }
+
+        #progress-bar {
+            width: 0%;
+            height: 100%;
+            background: var(--accent-green);
+            transition: width 0.4s ease;
+            box-shadow: 0 0 15px var(--accent-green);
+        }
+
+        #status-text {
+            font-size: 1.2rem;
+            text-shadow: 2px 2px #000;
+            font-weight: bold;
+        }
+
+        /* Area Game */
+        #game-stage {
+            position: relative;
+            width: 95%;
+            max-width: var(--room-width);
+            height: var(--room-height);
+            background: #1a1a1a;
+            border: 8px solid #333;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.9);
+        }
+
+        #room {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #444 0%, #222 70%, #151515 70%, #151515 100%);
+            transition: opacity 0.2s;
+        }
+
+        /* Objek Ruangan */
+        .painting {
+            position: absolute;
+            top: 100px;
+            width: 65px;
+            height: 85px;
+            background: #5d4037;
+            border: 4px solid #d4af37;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+        .painting::after {
+            content: '';
+            width: 80%;
+            height: 80%;
+            background: #2a2a2a;
+        }
+
+        .lamp {
+            position: absolute;
+            top: 0;
+            width: 45px;
+            height: 70px;
+            background: #f1c40f;
+            clip-path: polygon(25% 0, 75% 0, 100% 100%, 0% 100%);
+            cursor: pointer;
+            z-index: 10;
+        }
+        .lamp-glow {
+            position: absolute;
+            top: 50px;
+            left: -20px;
+            width: 85px;
+            height: 120px;
+            background: radial-gradient(circle, rgba(241,196,15,0.15) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        #switch {
+            position: absolute;
+            bottom: 120px;
+            left: 20px;
+            width: 25px;
+            height: 35px;
+            background: #fff;
+            border: 3px solid #999;
+            cursor: pointer;
+            box-shadow: 2px 2px #000;
+        }
+
+        #door {
+            position: absolute;
+            bottom: 90px;
+            right: 40px;
+            width: 85px;
+            height: 130px;
+            background: #2ecc71;
+            border: 5px solid #27ae60;
+            cursor: pointer;
+        }
+
+        /* Karakter Pixel Anime */
+        #player {
+            position: absolute;
+            bottom: 90px;
+            left: 50px;
+            width: 45px;
+            height: 75px;
+            z-index: 50;
+        }
+        .char-hair { position: absolute; top: 0; left: 4px; width: 38px; height: 22px; background: #3b2219; border-radius: 8px 8px 0 0; }
+        .char-face { position: absolute; top: 15px; left: 8px; width: 30px; height: 22px; background: #ffdbac; }
+        .char-eyes { position: absolute; top: 22px; left: 14px; width: 18px; display: flex; justify-content: space-between; }
+        .eye { width: 5px; height: 5px; background: #000; border-radius: 50%; }
+        .char-body { position: absolute; top: 37px; left: 8px; width: 30px; height: 28px; background: #e67e22; border-radius: 3px; }
+        .char-leg { position: absolute; bottom: 0; width: 12px; height: 12px; background: #2c3e50; }
+        .leg-l { left: 8px; } .leg-r { right: 8px; }
+
+        /* Efek Flash & Overlay */
+        #flash {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 200;
+            opacity: 0;
+        }
+        .green-flash { animation: flash-g 0.8s forwards; }
+        .black-flash { animation: flash-b 1.2s forwards; }
+
+        @keyframes flash-g { 0% { background: #2ecc71; opacity: 0.7; } 100% { opacity: 0; } }
+        @keyframes flash-b { 0% { background: #000; opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+        /* Stage Langit (Ending) */
+        #sky-stage {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to bottom, #020617, #0f172a, #1e1b4b);
+            display: none;
+            overflow: hidden;
+            z-index: 500;
+        }
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle var(--d) infinite ease-in-out;
+        }
+        @keyframes twinkle { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+
+        #ground {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 25px;
+            background: #111;
+        }
+
+        .blood-pool {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            background: #991b1b;
+            border-radius: 50%;
+            box-shadow: 0 0 20px #ef4444;
+            transition: width 2s, height 2s;
+        }
+
+        #thank-you {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            color: #fff;
+            text-shadow: 0 0 20px #4ade80;
+            opacity: 0;
+            transition: opacity 2s;
+            z-index: 600;
+        }
+
+        /* Pesan Modal */
+        #modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #111;
+            padding: 30px;
+            border: 4px solid #fff;
+            text-align: center;
+            z-index: 1000;
+            min-width: 350px;
+        }
+
+        #hint {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            text-align: center;
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        button {
+            padding: 12px 24px;
+            background: #fff;
+            color: #000;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-family: inherit;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+    <div id="ui-layer">
+        <div id="status-text">Babak: 1 / 7</div>
+        <div id="progress-container"><div id="progress-bar"></div></div>
+    </div>
+
+    <div id="game-stage">
+        <div id="room">
+            <div id="obj-layer"></div>
+            <div id="switch" title="Gunakan jika benda kurang/berkedip" onclick="pressSwitch()"></div>
+            <div id="door"></div>
+            <div id="player">
+                <div class="char-hair"></div>
+                <div class="char-face"><div class="char-eyes"><div class="eye"></div><div class="eye"></div></div></div>
+                <div class="char-body"></div>
+                <div class="char-leg leg-l"></div>
+                <div class="char-leg leg-r"></div>
+            </div>
+        </div>
+        <div id="sky-stage">
+            <div id="thank-you">THANK YOU</div>
+            <div id="ground"></div>
+            <div class="blood-pool" id="blood"></div>
+        </div>
+        <div id="flash"></div>
+        <div id="hint">D: Maju | W: Mundur | Klik Kiri: Hapus | Klik Kanan Pintu: Keluar | Saklar: Benda Kurang/Kedip | Mundur Mentok: Pintu Merah</div>
+    </div>
+
+    <div id="modal">
+        <h2 id="modal-title">Panduan Petualang</h2>
+        <div id="modal-desc" style="text-align: left; font-size: 0.9rem;">
+            <b>Kondisi Normal:</b> 4 Lukisan, 3 Lampu, Pintu Hijau.<br><br>
+            <b>Cara Mengatasi Anomali:</b><br>
+            - <b>Benda Berlebih?</b> Klik kiri benda aneh sampai jumlah normal.<br>
+            - <b>Benda Kurang?</b> Klik saklar putih.<br>
+            - <b>Lampu Berkedip?</b> Klik saklar putih.<br>
+            - <b>Pintu Merah?</b> JANGAN KLIK. Jalan mundur (W) sampai mentok kiri.<br>
+            - <b>Keluar:</b> Klik Kanan Pintu Hijau jika ruangan sudah normal.<br><br>
+            <i>(Tekan L untuk skip level - Fitur Debug)</i>
+        </div>
+        <button onclick="closeModal()">SAYA SIAP</button>
+    </div>
+
+    <script>
+        const MAX_LEVEL = 7;
+        let currentLevel = 1;
+        let playerX = 50;
+        let keys = {};
+        let isAbnormal = false;
+        let isEnding = false;
+        let doorIsRed = false;
+        
+        const gameStage = document.getElementById('game-stage');
+        const room = document.getElementById('room');
+        const objLayer = document.getElementById('obj-layer');
+        const door = document.getElementById('door');
+        const player = document.getElementById('player');
+        const progressBar = document.getElementById('progress-bar');
+        const statusText = document.getElementById('status-text');
+        const flash = document.getElementById('flash');
+        const modal = document.getElementById('modal');
+        const skyStage = document.getElementById('sky-stage');
+        const bloodPool = document.getElementById('blood');
+        const thankYouText = document.getElementById('thank-you');
+
+        function init() {
+            window.addEventListener('keydown', e => {
+                keys[e.key.toLowerCase()] = true;
+                if(e.key.toLowerCase() === 'l') proceed(); // Cheat code
+            });
+            window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+            
+            door.onmousedown = (e) => {
+                if (isEnding || doorIsRed) return;
+                // Klik kanan untuk mencoba keluar lewat pintu hijau
+                if (e.button === 2) tryNextLevel();
+            };
+
+            generateLevel();
+            gameLoop();
+        }
+
+        function generateLevel() {
+            if (isEnding) return;
+            objLayer.innerHTML = '';
+            
+            // Kembalikan player ke dalam room jika sebelumnya dipindahkan saat ending
+            if (player.parentNode !== room) {
+                room.appendChild(player);
+                player.style.zIndex = "50";
+            }
+
+            playerX = 50;
+            player.style.left = playerX + 'px';
+            player.style.display = 'block';
+            player.style.bottom = "90px";
+            player.style.transform = "scaleX(1)";
+            
+            doorIsRed = false;
+            room.style.opacity = "1";
+            
+            // Babak 1 selalu normal, 3-5 kali anomali sisanya
+            if (currentLevel === 1) {
+                isAbnormal = false;
+            } else {
+                isAbnormal = Math.random() > 0.40; 
+            }
+
+            let paintCount = 4;
+            let lampCount = 3;
+            let doorCol = "#2ecc71";
+            let anomalyType = Math.floor(Math.random() * 5); 
+
+            if (isAbnormal) {
+                // 0: Lukisan Salah Jumlah, 1: Lampu Salah Jumlah, 2: Pintu Merah
+                // 3: Lukisan Terbalik, 4: Lampu Kedip
+                if (anomalyType === 0) paintCount = Math.random() > 0.5 ? 2 : 5; // Kurang atau Lebih
+                else if (anomalyType === 1) lampCount = Math.random() > 0.5 ? 1 : 4; // Kurang atau Lebih
+                else if (anomalyType === 2) {
+                    doorCol = "#ef4444";
+                    doorIsRed = true;
+                }
+            }
+
+            // Render Lukisan
+            for (let i = 0; i < paintCount; i++) {
+                const p = document.createElement('div');
+                p.className = 'painting';
+                p.style.left = (150 + i * 110) + 'px';
+                
+                if (isAbnormal && paintCount > 4 && i >= 4) {
+                    p.dataset.excess = "true";
+                }
+                if (isAbnormal && anomalyType === 3 && i === 0) {
+                    p.style.transform = "rotate(180deg)";
+                    p.dataset.excess = "true";
+                }
+                p.onmousedown = (e) => { if (e.button === 0) removeObject(p); };
+                objLayer.appendChild(p);
+            }
+
+            // Render Lampu
+            for (let i = 0; i < lampCount; i++) {
+                const l = document.createElement('div');
+                l.className = 'lamp';
+                l.style.left = (200 + i * 160) + 'px';
+                l.appendChild(document.createElement('div')).className = 'lamp-glow';
+                
+                if (isAbnormal && lampCount > 3 && i >= 3) {
+                    l.dataset.excess = "true";
+                }
+                if (isAbnormal && anomalyType === 4 && i === 1) {
+                    l.style.animation = "flicker 0.3s infinite";
+                    l.classList.add('flickering'); 
+                }
+                l.onmousedown = (e) => { if (e.button === 0) removeObject(l); };
+                objLayer.appendChild(l);
+            }
+
+            door.style.background = doorCol;
+            door.style.borderColor = doorIsRed ? "#b91c1c" : "#27ae60";
+            updateUI();
+        }
+
+        function removeObject(el) {
+            if (el.dataset.excess === "true") {
+                el.style.opacity = "0";
+                el.style.pointerEvents = "none";
+                feedbackFlash("white", 0.1);
+            }
+        }
+
+        function checkRoomIsNormal() {
+            const visiblePaint = document.querySelectorAll('.painting:not([style*="opacity: 0"])').length;
+            const visibleLamp = document.querySelectorAll('.lamp:not([style*="opacity: 0"])').length;
+            const flickering = document.querySelectorAll('.flickering').length;
+
+            if (visiblePaint === 4 && visibleLamp === 3 && flickering === 0) {
+                return true;
+            }
+            return false;
+        }
+
+        function pressSwitch() {
+            if (!isAbnormal) return; 
+            
+            const pNow = document.querySelectorAll('.painting:not([style*="opacity: 0"])').length;
+            const lNow = document.querySelectorAll('.lamp:not([style*="opacity: 0"])').length;
+            const hasFlicker = document.querySelectorAll('.flickering').length > 0;
+
+            if (pNow < 4 || lNow < 3 || hasFlicker) {
+                room.style.opacity = "0"; 
+                feedbackFlash("white", 0.3);
+                setTimeout(() => {
+                    room.style.opacity = "1";
+                    objLayer.innerHTML = '';
+                    for(let i=0; i<4; i++) {
+                        const p = document.createElement('div'); p.className = 'painting';
+                        p.style.left = (150 + i * 110) + 'px'; objLayer.appendChild(p);
+                    }
+                    for(let i=0; i<3; i++) {
+                        const l = document.createElement('div'); l.className = 'lamp';
+                        l.style.left = (200 + i * 160) + 'px'; 
+                        l.appendChild(document.createElement('div')).className = 'lamp-glow';
+                        objLayer.appendChild(l);
+                    }
+                }, 2000); 
+            }
+        }
+
+        function tryNextLevel() {
+            let winThisLevel = false;
+
+            if (doorIsRed) {
+                fail();
+                return;
+            }
+
+            if (!isAbnormal) {
+                winThisLevel = true;
+            } else {
+                if (checkRoomIsNormal()) {
+                    winThisLevel = true;
+                }
+            }
+
+            if (winThisLevel) proceed();
+            else fail();
+        }
+
+        function proceed() {
+            if(isEnding) return;
+            currentLevel++;
+            triggerFlash('green');
+            if (currentLevel > MAX_LEVEL) startEnding();
+            else setTimeout(generateLevel, 500);
+        }
+
+        function fail() {
+            currentLevel = 1;
+            triggerFlash('black');
+            setTimeout(() => {
+                generateLevel();
+                showModal("LOOP TERJADI!", "Kamu gagal mendeteksi atau memperbaiki ruangan.");
+            }, 800);
+        }
+
+        function startEnding() {
+            isEnding = true;
+            skyStage.style.display = 'block';
+            
+            // FIX UTAMA: Pindahkan player ke game-stage (di luar room) agar terlihat di atas langit
+            // dan naikkan z-index
+            gameStage.appendChild(player);
+            player.style.zIndex = "600";
+            
+            createStars();
+            
+            player.style.left = "50%";
+            player.style.bottom = "110%";
+            player.style.transform = "translateX(-50%) rotate(180deg)";
+            
+            const duration = 15000; 
+            const startTime = Date.now();
+
+            const fall = () => {
+                const elapsed = Date.now() - startTime;
+                const progress = elapsed / duration;
+                
+                if (progress < 1) {
+                    const yPos = 110 - (progress * 107); 
+                    const windEffect = Math.sin(progress * 40) * 15;
+                    player.style.bottom = yPos + "%";
+                    player.style.left = `calc(50% + ${windEffect}px)`;
+                    requestAnimationFrame(fall);
+                } else {
+                    player.style.bottom = "15px";
+                    splat();
+                }
+            };
+            fall();
+        }
+
+        function createStars() {
+            for (let i = 0; i < 200; i++) {
+                const s = document.createElement('div');
+                s.className = 'star';
+                s.style.left = Math.random() * 100 + "%";
+                s.style.top = Math.random() * 100 + "%";
+                const size = Math.random() * 2 + 1 + "px";
+                s.style.width = size; s.style.height = size;
+                s.style.setProperty('--d', Math.random() * 3 + 2 + "s");
+                skyStage.appendChild(s);
+            }
+        }
+
+        function splat() {
+            player.style.display = 'none';
+            bloodPool.style.width = "220px";
+            bloodPool.style.height = "35px";
+            
+            for (let i = 0; i < 60; i++) {
+                const p = document.createElement('div');
+                p.style.position = 'absolute';
+                p.style.left = '50%';
+                p.style.bottom = '15px';
+                p.style.width = '6px';
+                p.style.height = '6px';
+                p.style.background = '#991b1b';
+                skyStage.appendChild(p);
+                
+                const vx = (Math.random() - 0.5) * 30;
+                const vy = Math.random() * 35;
+                let px = 50, py = 15;
+                
+                let bTimer = setInterval(() => {
+                    px += vx * 0.15;
+                    py += vy * 0.15 - 0.7; 
+                    p.style.left = px + "%";
+                    p.style.bottom = py + "px";
+                    if (py < 10) {
+                        clearInterval(bTimer);
+                        p.style.bottom = "10px";
+                    }
+                }, 25);
+            }
+            
+            setTimeout(() => {
+                thankYouText.style.opacity = "1";
+            }, 500);
+
+            setTimeout(() => {
+                showModal("KEBEBASAN?", "Kamu berhasil keluar dari loop.", true);
+            }, 3000);
+        }
+
+        function triggerFlash(color) {
+            flash.className = color + '-flash';
+            void flash.offsetWidth;
+        }
+
+        function feedbackFlash(color, op) {
+            flash.style.background = color;
+            flash.style.opacity = op;
+            setTimeout(() => flash.style.opacity = "0", 150);
+        }
+
+        function updateUI() {
+            statusText.innerText = `Babak: ${currentLevel} / ${MAX_LEVEL}`;
+            const progress = ((currentLevel - 1) / (MAX_LEVEL - 1)) * 100;
+            progressBar.style.width = progress + '%';
+        }
+
+        function showModal(title, desc, isWin = false) {
+            modal.style.display = 'block';
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-desc').innerHTML = desc;
+            const btn = modal.querySelector('button');
+            btn.innerText = isWin ? "MAIN LAGI" : "MENGERTI";
+            btn.onclick = isWin ? () => location.reload() : closeModal;
+        }
+
+        function closeModal() { modal.style.display = 'none'; }
+
+        function gameLoop() {
+            if (isEnding) return;
+            
+            let moving = false;
+            if (keys['d']) { 
+                playerX += 6; 
+                moving = true; 
+                player.style.transform = "scaleX(1)"; 
+            }
+            if (keys['w']) { 
+                playerX -= 6; 
+                moving = true; 
+                player.style.transform = "scaleX(-1)"; 
+            }
+
+            if (playerX < 0) {
+                playerX = 0;
+                if (doorIsRed) {
+                    proceed();
+                    doorIsRed = false; 
+                }
+            }
+            if (playerX > 840) playerX = 840;
+            player.style.left = playerX + 'px';
+
+            if (moving) {
+                const t = Date.now() * 0.012;
+                document.querySelector('.leg-l').style.bottom = (Math.abs(Math.sin(t)) * 12) + 'px';
+                document.querySelector('.leg-r').style.bottom = (Math.abs(Math.cos(t)) * 12) + 'px';
+            } else {
+                document.querySelector('.leg-l').style.bottom = "0";
+                document.querySelector('.leg-r').style.bottom = "0";
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+        const flickerStyle = document.createElement('style');
+        flickerStyle.innerHTML = `@keyframes flicker { 0% { opacity: 1; } 50% { opacity: 0.2; } 100% { opacity: 1; } }`;
+        document.head.appendChild(flickerStyle);
+
+        init();
+    </script>
+</body>
+</html>
